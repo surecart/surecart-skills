@@ -1,7 +1,7 @@
 ---
 name: surecart-design-to-blocks
-description: Convert a Claude Design export (zip, unzipped JSX+CSS, screenshot, HTML+CSS dump, or live URL) into SureCart product-page Gutenberg markup the merchant pastes into the WP block editor. ALSO ships an upstream INTAKE MODE (v7.22+): when invoked empty (no attached design), the skill runs a small 2-batch questionnaire and emits a constraint-aware Claude Design prompt the merchant pastes into design.claude.com — closing the merchant-to-markup loop. Use when the merchant attaches a Claude Design project AND asks for product-page markup, OR invokes empty to generate a design prompt. Output is ONE fenced ```html block (or a `~/Desktop/{slug}.html` file for markup >5KB). No MCP, API keys, or server calls — pure clipboard flow. The skill ships 47 hard constraints derived from production paste-tests, a paste-safe primitives library (P1–P13), a curated 25-block product-page vocabulary with alias enforcement, a registered-block-style-variations catalog (HC#38 — `is-style-orbit`/`is-style-show-on-hover`/etc.), 19 production-derived pattern exemplars + 3 paste-tested golds (atlas-greens R2, lumen-saas R3, halcyon-field-jacket R4 — the latter first-try clean), and a ~52-item Tier A/B/C self-validation rubric. Use sibling skill `surecart-design-to-shop-page` for collection/shop-page designs (multi-product grids). Skip for: theme work, custom block scaffolding (`/surecart-new-block`), checkout/account templates.
-version: 7.22.2
+description: Convert a Claude Design export (zip, unzipped JSX+CSS, screenshot, HTML+CSS dump, or live URL) into SureCart product-page Gutenberg markup the merchant pastes into the WP block editor. ALSO ships an upstream INTAKE MODE (v7.22+): when invoked empty (no attached design), the skill runs a small 2-batch questionnaire and emits a constraint-aware Claude Design prompt the merchant pastes into design.claude.com — closing the merchant-to-markup loop. Use when the merchant attaches a Claude Design project AND asks for product-page markup, OR invokes empty to generate a design prompt. Output is ONE fenced ```html block (or a `~/Desktop/{slug}.html` file for markup >5KB). No MCP, API keys, or server calls — pure clipboard flow. The skill ships 69 hard constraints derived from production paste-tests (incl. T1-T5 multi-template campaign 2026-06-04 — HC#59-#66 covering product-template columns + axis labels + buy-buttons wrapper + button width attr + cover min-height path + mono slug + button aria-label + HC#45 grep enforcement, AND HC#67-#69 covering pixel-perfect typography: literal font-family dual-emit for ALL design typefaces + single-quote CSS escaping in inline style + cover min-height for hero/showcase), a paste-safe primitives library (P1–P13), a curated 25-block product-page vocabulary with alias enforcement, a registered-block-style-variations catalog (HC#38 — `is-style-orbit`/`is-style-show-on-hover`/etc.), 19 production-derived pattern exemplars + 5 pixel-perfect golds (T1 Aurora Pro Electronics, T2 Meridian Overcoat Fashion, T3 Hartwell Linen Sofa, T4 Daily Vitality Wellness, T5 Aurore Timepiece Luxury — all paste-tested 2026-06-04 with literal fonts + correct cover min-heights), and a ~52-item Tier A/B/C self-validation rubric. Use sibling skill `surecart-design-to-shop-page` for collection/shop-page designs (multi-product grids). Skip for: theme work, custom block scaffolding (`/surecart-new-block`), checkout/account templates.
+version: 7.24.0
 ---
 
 # Convert Claude Design → SureCart product page
@@ -23,6 +23,13 @@ A handful of HCs REVERSE prior doctrine. If you see a paste-test report citing t
 | `core/icon` slug catalog count | 90 slugs | 88 slugs (verified vs `wp-includes/assets/icon-library-manifest.php`) | HC#32 |
 | Class order in `<a class="wp-block-button__link">` | "Trailing positions order-sensitive" (pre-v7.19) | Pure set-equality — order is convention only, NEVER validator-enforced (v7.19 PR2 — `validation/index.js:348-356`) | HC#34 / B-22 |
 | HC#22 / HC#23 / HC#25 / HC#29 / HC#30 / HC#33 / HC#37 standalone | Each as its own rule (pre-v7.19) | HC#22 → merged into HC#45. HC#29 → absorbed by HC#23. HC#30 + HC#33 → unified into HC#25. HC#37 → fallback under HC#38. (v7.19 PR2) | various |
+| `surecart/product-template` columns attribute | `"columns":N` (silently ignored) | `"layout":{"type":"grid","columnCount":N}` — emits `sc-product-template-columns-N` (v7.23.0) | HC#59 |
+| `core/cover` `style.dimensions.minHeight` inline mirror | `"style":{"dimensions":{"minHeight":"Npx"}}` + inline `min-height:Npx` | `"minHeight":N,"minHeightUnit":"px"` top-level attrs (DO inline-mirror) — same family as HC#25 (v7.23.0) | HC#63 |
+| `core/button` `width:N` inline mirror | Inline `style="width:N%"` on wrapper `<div>` | Wrapper class `has-custom-width wp-block-button__width-N` — no inline style (v7.23.0) | HC#64 |
+| `aria-label` HTML attr on `core/button` `<a>` | `<a class="..." aria-label="...">` (no JSON backing) | Drop the attr OR use `core/icon` block (which DOES back ariaLabel) (v7.23.0) | HC#62 |
+| Body-text font-family slug (any design typeface) | `fontFamily:"surecart-body"` slug-only — renders as theme `-apple-system` sans, not the design face | Literal `fontFamily:"'DM Sans', sans-serif"` (or `'Lora', serif`, `'Instrument Serif', serif`, etc.) on EVERY text-bearing block; mirror in inline `style` (v7.24.0) | HC#67 |
+| Multi-word font-family in inline style | Double-quoted `font-family:"DM Sans", sans-serif` inside HTML `style="..."` — HTML parser truncates style at inner `"` | Single-quoted `font-family:'DM Sans', sans-serif` (HTML-safe, CSS-valid per W3C Fonts L4 §2.3) (v7.24.0) | HC#68 |
+| Hero / showcase cover height for visual design | Cover with no `minHeight` attr — collapses to inner-content height (60-70% of design intent) | Top-level `minHeight:N, minHeightUnit:"px"` (per HC#63) when design specifies any `min-height` >400px (v7.24.0) | HC#69 |
 
 Full per-release history was previously in CHANGELOG.md — deleted in PR3 since it had zero readers (no CI, no docs pipeline, no skill-runtime reference). Git log carries the narrative; the table above carries the load-bearing reversals.
 
@@ -1472,6 +1479,362 @@ When the output contains any `core/html` block at L2 (Interactivity API piggybac
     **Margin parity reminder (HC#26 cross-reference):** for ANY core/cover with `style.spacing.margin.{top|right|bottom|left}` in JSON, the wrapper inline `style=""` MUST include matching `margin-{side}:Xpx` rules. set-equality is set-equality.
 
     Surfaced: Aurora Pro Wireless Headphones paste-test (2026-06-02) — related-products card cover cascade triggered block recovery across all 4 cards. Fixed by removing `color.background` from the cover JSON.
+
+59. **`surecart/product-template` columns attr is `layout.columnCount`, NOT `columns` (v7.23.0, surfaced 2026-06-04 T1 Aurora Pro Headphones paste-test).** When emitting the per-card grid for `surecart/product-list-related` or shop-page `surecart/product-list`, the columns count attribute is `layout.columnCount` — not `columns`, not `cols`, not `column_count`. The server's `controller.php` (`packages/blocks-next/src/blocks/product-template/controller.php:4`) reads `$attributes['layout']['columnCount']` and emits the wrapper class `sc-product-template-columns-N`.
+
+    **Anti-pattern (drift):**
+    ```html
+    <!-- wp:surecart/product-template {"columns":4} -->
+    ```
+    → Renders default 3-col grid; `columns:4` is silently ignored.
+
+    **Canonical:**
+    ```html
+    <!-- wp:surecart/product-template {"layout":{"type":"grid","columnCount":4}} -->
+    ```
+    → Renders `<ul class="wp-block-surecart-product-template ... sc-product-template-columns-4">`, 4-col on desktop.
+
+    **Mobile auto-collapse** (from `style.scss`):
+    - At `480-768px` viewport, columns 4+ auto-collapse to 3-col.
+    - At `<480px`, all collapse to 1-col.
+    - You can emit `columnCount:4/5/6` safely; mobile rendering is handled.
+
+    **Greppable check:**
+    ```
+    grep -nE "wp:surecart/product-template[^/]*\"columns\":" <output.html>
+    ```
+    Any match = wrong attr name; rewrite to `"layout":{"type":"grid","columnCount":N}`.
+
+    Surfaced: T1 Aurora Pro Headphones (2026-06-04) — emitted `columns:4` initially, rendered as 3-col; fixed via `layout.columnCount:4`.
+
+60. **`surecart/product-variant-pills` server-iterates ALL configured variant axes and emits its OWN axis labels — do NOT hand-emit a label paragraph above the block (v7.23.0, surfaced 2026-06-04 T1 Aurora Pro Headphones paste-test).** Per HC#46 the block is emitted ONCE; this HC adds: the server-rendered output ALSO includes an automatic axis label per axis ("Color", "Size", "Bundle", etc.) derived from the product's variant configuration.
+
+    **Anti-pattern (duplicate + mis-positioned):**
+    ```html
+    <!-- wp:paragraph {"style":{...}} -->
+    <p class="...">Color</p>
+    <!-- /wp:paragraph -->
+    <!-- wp:surecart/product-variant-pills -->
+    <!-- wp:surecart/product-variant-pill {...} /-->
+    <!-- /wp:surecart/product-variant-pills -->
+    ```
+    Server iterates and emits TWO pill groups (color + size), each with its OWN auto-label. The hand-emitted "Color" paragraph sits above the FIRST pill group — which may be "Size" (or whichever axis the server enumerates first) → label/value mismatch.
+
+    **Canonical:**
+    ```html
+    <!-- wp:surecart/product-variant-pills -->
+    <!-- wp:surecart/product-variant-pill {...} /-->
+    <!-- /wp:surecart/product-variant-pills -->
+    ```
+    Server emits both axes with their own per-axis labels. No hand-emitted paragraph above.
+
+    **When the design has visible axis labels like "Color · Midnight":** trust the server. The design's hand-painted label is what the server ALSO renders. Do not duplicate.
+
+    **Greppable check:**
+    ```
+    grep -nE -B 1 "wp:surecart/product-variant-pills" <output.html> | grep "wp:paragraph"
+    ```
+    Any sibling paragraph immediately preceding `wp:surecart/product-variant-pills` is a probable duplicate-label violation. Verify against design intent — keep only if it's a meta-label (e.g., "Choose your size:") not the axis name itself.
+
+61. **`surecart/product-buy-buttons` wrapper `<div>` is mandatory ALWAYS — HC#28 expansion (v7.23.0, surfaced 2026-06-04 T1 Aurora Pro Headphones paste-test).** HC#28 documents margin-parity for `surecart/product-buy-buttons` (when margin attrs set, inline mirror required). This HC extends: the wrapper `<div class="wp-block-surecart-product-buy-buttons wp-block-buttons sc-block-buttons is-layout-flex">` is required **even when NO margin/spacing attrs are set**. Self-closing form `<!-- wp:surecart/product-buy-buttons -->\n<!-- wp:surecart/product-buy-button .../-->\n<!-- /wp:surecart/product-buy-buttons -->` (no wrapper div) triggers `Block validation failed for surecart/product-buy-buttons`.
+
+    **Canonical (always — no attrs):**
+    ```html
+    <!-- wp:surecart/product-buy-buttons -->
+    <div class="wp-block-surecart-product-buy-buttons wp-block-buttons sc-block-buttons is-layout-flex">
+    <!-- wp:surecart/product-buy-button {"text":"Add to Cart","add_to_cart":true} /-->
+    </div>
+    <!-- /wp:surecart/product-buy-buttons -->
+    ```
+
+    **Canonical (with margin per HC#28):**
+    ```html
+    <!-- wp:surecart/product-buy-buttons {"style":{"spacing":{"margin":{"top":"8px","bottom":"20px"}}}} -->
+    <div class="wp-block-surecart-product-buy-buttons wp-block-buttons sc-block-buttons is-layout-flex" style="margin-top:8px;margin-bottom:20px">
+    <!-- wp:surecart/product-buy-button {...} /-->
+    </div>
+    <!-- /wp:surecart/product-buy-buttons -->
+    ```
+
+    The wrapper class set (`wp-block-surecart-product-buy-buttons wp-block-buttons sc-block-buttons is-layout-flex`) is server-determined and constant. The wrapper div is ALWAYS required.
+
+    **Greppable check:**
+    ```
+    grep -nzE "wp:surecart/product-buy-buttons[^>]*-->\s*\n\s*<!-- wp:surecart/product-buy-button" <output.html>
+    ```
+    Any match = self-closing-style violation; the wrapper div is missing.
+
+    Surfaced: T1 Aurora Pro Headphones (2026-06-04) — first paste failed with the self-closing form on the qty+addtocart inline group; fixed by always including the wrapper div.
+
+62. **`aria-label` HTML attribute on `core/button` `<a>` triggers validation failure when there's no backing JSON attr (v7.23.0, surfaced 2026-06-04 T2 Meridian Overcoat paste-test).** When hand-writing icon-only buttons (e.g., a wishlist heart "♡"), the natural-looking pattern is:
+    ```html
+    <a class="..." aria-label="Save to wishlist">♡</a>
+    ```
+    But `core/button` save() does NOT emit `aria-label` — the block.json doesn't declare an `ariaLabel` attribute. Hand-writing the attribute creates a stored/generated mismatch on every save round-trip.
+
+    **Two valid alternatives:**
+    1. **Drop the `aria-label`** entirely (lose decorative semantics — accept that the heart "♡" is the only screen-reader cue, which is poor accessibility but valid markup).
+    2. **Use `core/icon` instead** (the right pattern for icon-only buttons). Example:
+       ```html
+       <!-- wp:icon {"icon":"core/heart","style":{"dimensions":{"width":"24px"}}} /-->
+       ```
+       Icons have their own ariaLabel attr that DOES backing-emit.
+
+    **Use case routing:**
+    - Decorative icon WITH affordance (clickable wishlist toggle, search trigger) → `core/icon` block (preferred — accessible + emits proper aria).
+    - Decorative inline glyph (icon as text decoration) → emit as Unicode character inside `core/paragraph`, accept no aria-label.
+    - NEVER hand-write `aria-label` / `role` / `aria-*` / `data-*` HTML attrs on `core/button` `<a>` — none of them are backed by save().
+
+    **Greppable check:**
+    ```
+    grep -nE 'wp-block-button__link[^>]*\s(aria-|role=|data-)' <output.html>
+    ```
+    Any match = unsupported HTML attr violation.
+
+    Surfaced: T2 Meridian Overcoat (2026-06-04) — wishlist heart with `aria-label="Save to wishlist"` triggered Block Recovery; fix was to drop the attr (or per-HC option, switch to `core/icon`).
+
+63. **`core/cover` `style.dimensions.minHeight` does NOT inline-mirror — use top-level `minHeight`/`minHeightUnit` attrs instead (v7.23.0, surfaced 2026-06-04 T3 Hartwell Linen Sofa paste-test). HC#25 EXTENSION.** Same family as `style.dimensions.aspectRatio` (HC#25). When you want a `core/cover` with a literal pixel min-height (e.g., 640px lifestyle hero), `style.dimensions.minHeight:"640px"` does NOT inline-mirror to `min-height:640px`. Save() generates the inline style WITHOUT min-height; a hand-written wrapper with the inline mirror creates drift.
+
+    **Wrong:**
+    ```html
+    <!-- wp:cover {"style":{"dimensions":{"minHeight":"640px"},...}} -->
+    <div class="wp-block-cover" style="...;min-height:640px"><span ...></span><div ...></div></div>
+    ```
+    → Validation: "Expected style without min-height, saw style with min-height:640px"
+
+    **Right (top-level attrs DO inline-mirror):**
+    ```html
+    <!-- wp:cover {"minHeight":640,"minHeightUnit":"px",...} -->
+    <div class="wp-block-cover" style="...;min-height:640px"><span ...></span><div ...></div></div>
+    ```
+
+    **JSON path summary table for `core/cover` dimension attrs (unified with HC#25):**
+
+    | JSON path | Inline-mirrors? | Notes |
+    |---|---|---|
+    | top-level `minHeight:N` + `minHeightUnit:"px"` | ✅ YES — `min-height:Npx` | Recommended for literal-px cover heights |
+    | `style.dimensions.minHeight:"640px"` | ❌ NO | Drift trigger — never use |
+    | top-level `aspectRatio:"4/3"` | ✅ YES — `aspect-ratio:4/3` | For aspect-ratio'd hero covers (HC#25) |
+    | `style.dimensions.aspectRatio:"4/3"` | ❌ NO | Routed via CSS class for featured-image variants (HC#25) |
+
+    **Greppable check:**
+    ```
+    grep -nE 'wp:cover[^/]*"style":\{[^}]*"dimensions":\{[^}]*"minHeight"' <output.html>
+    ```
+    Any match = wrong path; rewrite to top-level `minHeight`.
+
+    Surfaced: T3 Hartwell Linen Sofa (2026-06-04) — room-hero cover with `style.dimensions.minHeight:"640px"` triggered Block Recovery; fix was to switch to top-level `minHeight:640,minHeightUnit:"px"`.
+
+64. **`core/button` with `"width":N` attribute requires wrapper class `has-custom-width wp-block-button__width-N`, NOT inline `style="width:N%"` (v7.23.0, surfaced 2026-06-04 T5 Aurore Timepiece paste-test).** The `core/button` block declares a `width` attribute (valid values: `25`, `50`, `75`, `100`) for fractional-width buttons. Save() emits the class set `wp-block-button has-custom-width wp-block-button__width-{N}` on the wrapper `<div>` — and does NOT emit any inline `style="width:..."` mirror. Hand-writing `style="width:100%"` triggers validation failure.
+
+    **Anti-pattern (drift):**
+    ```html
+    <!-- wp:button {"width":100,...} -->
+    <div class="wp-block-button" style="width:100%">
+    <a class="wp-block-button__link ..." style="...">Book a Private Salon Viewing</a>
+    </div>
+    <!-- /wp:button -->
+    ```
+    → Validation: "Expected class `has-custom-width wp-block-button__width-100`, saw `wp-block-button` only"
+
+    **Canonical:**
+    ```html
+    <!-- wp:button {"width":100,...} -->
+    <div class="wp-block-button has-custom-width wp-block-button__width-100">
+    <a class="wp-block-button__link ..." style="...">Book a Private Salon Viewing</a>
+    </div>
+    <!-- /wp:button -->
+    ```
+    The wrapper `<div>` class adds `has-custom-width wp-block-button__width-100`; NO inline `style="width:..."` on the wrapper. CSS associated with `wp-block-button__width-100` handles the actual width:100% sizing.
+
+    **Width value table:**
+    | `width:N` attr | Wrapper class added | CSS effect |
+    |---|---|---|
+    | 25 | `has-custom-width wp-block-button__width-25` | 25% width |
+    | 50 | `has-custom-width wp-block-button__width-50` | 50% width |
+    | 75 | `has-custom-width wp-block-button__width-75` | 75% width |
+    | 100 | `has-custom-width wp-block-button__width-100` | 100% (full-width) |
+
+    Any other value (33, 60, etc.) is NOT supported — the block.json enum restricts to those 4. To achieve other fractional widths, wrap the button group in a flex `core/group` with `style.layout.flexSize:"Npx"`.
+
+    **Greppable check:**
+    ```
+    grep -nE '<div class="wp-block-button"[^>]+style="[^"]*width' <output.html>
+    ```
+    Any match = wrong path; rewrite to use the class.
+
+    Surfaced: T5 Aurore Timepiece (2026-06-04) — full-width "Book a Private Salon Viewing" button emitted with `style="width:100%"` triggered Block Recovery; fix was to use `has-custom-width wp-block-button__width-100` class.
+
+65. **`surecart-mono` slug does NOT resolve to a monospace font in the default theme.json — emit literal mono stack alongside per HC#35 dual-emit (v7.23.0, surfaced 2026-06-04 T1 Aurora Pro Headphones paste-test).** The `theme-partial.json` registers `surecart-mono` as a font-family slug, but the underlying value falls back to the body sans-serif stack (`-apple-system, system-ui, ...`) — NOT a real mono face. Slug-only emission for mono UI text (eyebrow / breadcrumbs / spec labels / mono captions) renders as sans-serif on the frontend, defeating the design intent.
+
+    **Anti-pattern (renders as sans):**
+    ```html
+    <!-- wp:paragraph {"fontFamily":"surecart-mono",...} -->
+    <p class="has-surecart-mono-font-family">Breadcrumbs · text · here</p>
+    <!-- /wp:paragraph -->
+    ```
+    → Theme's `surecart-mono` slug resolves to `-apple-system, system-ui...` → renders as sans-serif.
+
+    **Canonical (per HC#35 dual-emit OR literal-only per HC#41):**
+
+    **Option A — Literal-only (recommended for monospace UI text):**
+    ```html
+    <!-- wp:paragraph {"style":{"typography":{"fontFamily":"ui-monospace, monospace",...},...}} -->
+    <p style="...;font-family:ui-monospace, monospace;...">Breadcrumbs · text · here</p>
+    <!-- /wp:paragraph -->
+    ```
+    Drop the slug; emit a short literal stack (`ui-monospace, monospace` = 23 chars, fits HC#16 30-char target).
+
+    **Option B — HC#35 slug + literal dual-emit:**
+    ```html
+    <!-- wp:paragraph {"fontFamily":"surecart-mono","style":{"typography":{"fontFamily":"ui-monospace, monospace",...},...}} -->
+    <p class="has-surecart-mono-font-family" style="...;font-family:ui-monospace, monospace;...">Breadcrumbs · text · here</p>
+    <!-- /wp:paragraph -->
+    ```
+    Per HC#41, do NOT mix paths for mono UI text — pick ONE. For mono, Option A is cleaner (the slug provides no upside since the theme resolves it to sans anyway).
+
+    **When this rule applies:**
+    - Breadcrumbs (mono "/" separators with letter-spacing)
+    - Eyebrow labels (uppercase mono e.g. "REFERENCE SL-127.AU")
+    - Spec table labels (uppercase mono "POWER RESERVE")
+    - Reference numbers / SKU lines
+
+    **When `surecart-display` and `surecart-body` slugs DO work:**
+    - `surecart-body` resolves to the active theme's body face (typically sans like DM Sans / Inter) — fine for body copy
+    - `surecart-display` MAY resolve to a serif if the theme is editorial — but at the time of this HC (2026-06-04), the default theme's `surecart-display` resolves to body sans too. **For SPECIFIC named typefaces** (Instrument Serif, Lora, Fraunces, etc.) — always use literal `style.typography.fontFamily` per HC#41 + HC#35 Option A.
+
+    **Greppable check:**
+    Look for slug-only mono emissions:
+    ```
+    grep -nE '"fontFamily":"surecart-mono"' <output.html> | grep -v 'font-family:'
+    ```
+    Any match where the JSON has the slug but the wrapper inline-style is missing a literal `font-family:` mirror = mono renders as sans on frontend.
+
+    Surfaced: T1 Aurora Pro Headphones (2026-06-04) — eyebrow + breadcrumbs + spec labels used `fontFamily:"surecart-mono"` slug-only; on frontend they rendered in the body sans-serif (`-apple-system`), losing the mono design intent. Resolution: T2-T5 emitted with literal `ui-monospace, monospace` only and got correct mono rendering.
+
+66. **Pre-emit grep sweep for descriptive HTML comments is MANDATORY (v7.23.0 enforcement reinforcement — HC#45 was massively violated despite documentation).** HC#45 documents the rule: "NO descriptive HTML comments inside block content areas — only block delimiters." But during the T1-T5 paste-test campaign (2026-06-04), every single template was emitted with 5-35 stray descriptive comments (`<!-- Store Nav -->`, `<!-- Feature 1 -->`, `<!-- Benefits 4-col -->`, etc.) — 70+ total across all 5. Each triggered cascading block-validation failures (12 cascading invalid blocks on T1 alone).
+
+    **The rule isn't violated because LLMs ignore HC#45 — it's violated because the rule lives in PROSE-only enforcement.** The LLM "knows" the rule but applies it inconsistently because the natural composition workflow uses comments as scaffolding ("let me put a comment to mark Section Boundary"). Promoting from documented-only → MANDATORY pre-emit grep step.
+
+    **Pre-emit grep step (required before paste-test OR file-write):**
+
+    ```bash
+    python3 -c "
+    import re, sys
+    src = open(sys.argv[1]).read()
+    matches = re.findall(r'<!--(?!\s*/?wp:)[^>]*?-->', src, re.DOTALL)
+    print(f'Non-block comments: {len(matches)}')
+    if matches:
+        for m in matches[:5]:
+            print('  ', repr(m[:80]))
+        # Strip and rewrite
+        src2 = re.sub(r'<!--(?!\s*/?wp:)[^>]*?-->', '', src, flags=re.DOTALL)
+        src2 = re.sub(r'\n\s*\n\s*\n+', '\n\n', src2)
+        open(sys.argv[1], 'w').write(src2)
+        print(f'Stripped → size: {len(src2)}')
+    " <output.html>
+    ```
+
+    If `Non-block comments: 0` — good, proceed to paste-test.
+    If `> 0` — strip them (the script does it inline). Verify the strip didn't break anything by re-running the grep — should report 0 now.
+
+    **Why this MUST run before paste:** the difference between catching 35 comments in `O(1)` grep vs cascading 12 invalid blocks in the editor (each requiring round-tripping diagnostic JS) is ~30 minutes per template. The grep is 100ms.
+
+    **Composition tip:** if you find yourself wanting to write `<!-- Section X -->` as a section boundary while composing, instead use a CODE COMMENT in your scratch notes (not in the emitted markup), OR rely on the block-tree indentation to communicate structure. Each `<!-- wp:group ... -->` opener already names its section semantically via the JSON attrs; descriptive labels above them are redundant.
+
+    Surfaced: T1-T5 paste-test campaign (2026-06-04) — 70+ stray comments across 5 templates. Grep sweep added to workflow; T2-T5 ran the grep before paste and either had 0 matches OR caught + stripped 5-7 stray comments each before failure. T1 (first template) didn't run the grep and suffered 12 cascading recovery prompts.
+
+67. **PIXEL-PERFECT: Body-text font-family slug WITHOUT dual-emit literal renders as theme default sans (extends HC#65 to ALL design typefaces, not just mono) (v7.24.0, surfaced 2026-06-04 T1-T5 pixel-perfect campaign).** HC#65 documented this for `surecart-mono` specifically. T1-T5 pixel-perfect comparison revealed the rule applies to **every** design typeface — `DM Sans`, `Lora`, `Instrument Serif`, `Fraunces`, `JetBrains Mono`, etc. Slug-only emission (`fontFamily:"surecart-body"`) falls through to the theme's body font (typically `-apple-system, system-ui, ...` sans).
+
+    **Universal rule for pixel-perfect typography:** EVERY block whose visual design specifies a non-default typeface MUST emit a LITERAL `style.typography.fontFamily` value (CSS-quoted multi-word names) AND mirror it in the wrapper inline `style`.
+
+    **Canonical emission pattern (matched 5-template paste-test, 2026-06-04):**
+
+    ```html
+    <!-- wp:heading {"level":2,"style":{"typography":{"fontSize":"56px","fontWeight":"600","lineHeight":"1.0","letterSpacing":"-0.03em","fontFamily":"'DM Sans', sans-serif"},"color":{"text":"#0a0a0a"}}} -->
+    <h2 class="wp-block-heading has-text-color" style="color:#0a0a0a;font-size:56px;font-weight:600;letter-spacing:-0.03em;line-height:1.0;font-family:'DM Sans', sans-serif">Built for the music you actually listen to.</h2>
+    <!-- /wp:heading -->
+    ```
+
+    Note the **single-quoting** around multi-word names (HC#68 — see below).
+
+    **The 5-template font-family map verified working:**
+
+    | Template | Headings | Body | Mono accents |
+    |---|---|---|---|
+    | T1 Electronics (Aurora Pro) | `'DM Sans', sans-serif` 600wt | `'DM Sans', sans-serif` 400wt | `ui-monospace, monospace` |
+    | T2 Fashion (Meridian Overcoat) | `'Instrument Serif', serif` 400wt italic | `'DM Sans', sans-serif` | `ui-monospace, monospace` |
+    | T3 Home (Hartwell Linen Sofa) | `'Lora', serif` 500wt | `'DM Sans', sans-serif` | `ui-monospace, monospace` |
+    | T4 Wellness (Daily Vitality) | `'DM Sans', sans-serif` 700wt | `'DM Sans', sans-serif` 400wt | `ui-monospace, monospace` |
+    | T5 Luxury (Aurore Timepiece) | `'Instrument Serif', serif` 400wt | `'DM Sans', sans-serif` | `ui-monospace, monospace` |
+
+    **Detection signal:** when the design's CSS declares `:root { --sans: "DM Sans", ...; --serif: "Instrument Serif", ...; --mono: ui-monospace, ... }` or similar, extract those exact stacks and use them as literals on every text-bearing block.
+
+    **Per HC#41 — do NOT mix slug + literal.** Pick literal-only for pixel-perfect work (skips theme resolution entirely; design renders correctly even on themes that don't register the slug).
+
+    **Greppable check:**
+    ```
+    grep -nE "fontFamily\":\"surecart-(body|display|mono)\"" <output.html> | grep -v "font-family:"
+    ```
+    Any match where slug is set without inline literal mirror = pixel-perfect violation; rewrite to literal-only path.
+
+    Surfaced: T1-T5 pixel-perfect campaign (2026-06-04) — all 5 templates' body text initially rendered as `-apple-system` despite slugs being emitted. Switching to literal `'DM Sans', sans-serif` (and other faces) fixed rendering on first paste.
+
+68. **PIXEL-PERFECT: Multi-word font-family names in inline `style` MUST use SINGLE quotes (not double) — HTML attribute conflict (v7.24.0, surfaced 2026-06-04 T1 pixel-perfect first attempt).** The natural CSS quoting for multi-word font names is `font-family:"DM Sans", sans-serif`. Embedded in an HTML `style="..."` attribute, the inner `"` breaks parsing: `<h2 style="...;font-family:"DM Sans", sans-serif">` → HTML parser sees `style="...;font-family:"` and `DM Sans"` as a stray attribute → save() generates `font-family:` (EMPTY value) → mismatch.
+
+    **Wrong:**
+    ```html
+    style="font-size:56px;font-family:"DM Sans", sans-serif"
+    ```
+    HTML parser truncates style at the first inner `"`.
+
+    **Right (single-quoted CSS string):**
+    ```html
+    style="font-size:56px;font-family:'DM Sans', sans-serif"
+    ```
+    CSS accepts both `"` and `'` for font-family string literals (W3C CSS Fonts level 4 §2.3). Use `'` inside HTML `"`-delimited style attrs.
+
+    **JSON form (Gutenberg block attr):** the JSON value itself can use either quote form. For consistency with the inline mirror, use single-quoted multi-word:
+
+    ```json
+    "fontFamily":"'DM Sans', sans-serif"
+    ```
+
+    The JSON string value is then `'DM Sans', sans-serif` (with literal single-quotes). save() emits this verbatim into the inline `style="...;font-family:'DM Sans', sans-serif"`.
+
+    **Generic alternative (no quotes needed):** if you use a single-word font name OR a generic family only, quotes aren't required. Example: `font-family:system-ui, sans-serif` works as-is. But for design-specified faces (DM Sans, Instrument Serif, etc.), single-quote always.
+
+    **Greppable check (pre-emit Tier A):**
+    ```
+    grep -nE 'style="[^"]*"[A-Z][a-z]+ [A-Z][a-z]+"' <output.html>
+    ```
+    Any match = unescaped double-quotes broke the style attr. Rewrite to single-quotes.
+
+    Surfaced: T1 pixel-perfect first attempt (2026-06-04) — naive `font-family:"DM Sans", sans-serif` broke 12 headings because HTML parser truncated the inline-style at the inner `"`. Switching to `font-family:'DM Sans', sans-serif` (single quotes) restored set-equality.
+
+69. **PIXEL-PERFECT: Visual-design `min-height` for hero / showcase covers MUST emit as top-level `minHeight`+`minHeightUnit` attrs (HC#63 cross-ref) (v7.24.0, surfaced 2026-06-04 T1 + T5 pixel-perfect comparison).** Multiple T1-T5 templates have full-bleed dark hero or split showcase covers with design `min-height: 560px` (T1 showcase), `min-height: 640px` (T3 room hero), `min-height: 720px` (T2 hero + T5 hero). Without `minHeight` attr, the cover collapses to inner-content height (typically 60-70% of intended height) — visually cramped vs design.
+
+    **Required emission for ANY `core/cover` with visual min-height in the design:**
+
+    ```html
+    <!-- wp:cover {"customOverlayColor":"#0a0a0a","dimRatio":100,"isUserOverlayColor":true,"minHeight":560,"minHeightUnit":"px",...} -->
+    <div class="wp-block-cover" style="...;min-height:560px">...
+    ```
+
+    Both `minHeight:560` (integer) and `minHeightUnit:"px"` MUST be set (per HC#63 — `style.dimensions.minHeight` does NOT inline-mirror).
+
+    **Cover min-heights observed in T1-T5 (use as reference for your inputs):**
+
+    | Use case | minHeight | minHeightUnit |
+    |---|---|---|
+    | Showcase split (dark-bg side image + copy) | 560 | px |
+    | Room lifestyle hero (large background scene) | 640 | px |
+    | Editorial / fashion hero (large image) | 720 | px |
+    | Luxury full-bleed hero (dramatic typography) | 720 | px |
+
+    **Detection signal:** when the design's section CSS has `min-height: <N>px` OR the section visually occupies >50% of the 800px viewport (large-band sections), emit the corresponding `minHeight` on the cover.
+
+    Surfaced: T1 + T5 pixel-perfect comparison (2026-06-04) — T1 showcase collapsed from 560px design intent to 480px on FE; T5 hero rendered without 720px design intent. Added `minHeight:N, minHeightUnit:"px"` to fix both.
 
 ---
 
